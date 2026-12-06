@@ -131,6 +131,9 @@ button.dev{width:100%;text-align:left;cursor:pointer}
 .md .li button{font-size:20px;padding:0 6px;color:#4c4b4e}
 .md .note{background:#efe4fe;padding:14px 16px;font-size:16px;line-height:22px}
 .md .note b{display:block;font-size:18px;line-height:24px;margin-bottom:4px}
+.md .note.urgent{background:var(--ink,#111);color:#fff}.md .note.urgent a{color:#fff;font-weight:700}.md .note .in{display:inline;font-size:inherit;margin:0}
+.md a.go{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+.md .go.sec{background:#efefef;color:#111}
 .md .note.big b{font-size:24px;line-height:30px}
 .gear{margin-top:14px;padding:14px 16px;background:#efe4fe;font-size:17px;line-height:24px}
 .md .err{color:#c0392b;font-size:15px;min-height:20px}
@@ -320,12 +323,26 @@ function swipe(el,fn){if(!el)return;let x0=null,y0=null;const end=(x,y)=>{if(x0=
   el.addEventListener("touchend",e=>{const t=e.changedTouches[0];end(t.clientX,t.clientY)},{passive:true});
   el.addEventListener("mousedown",e=>{x0=e.clientX;y0=e.clientY});el.addEventListener("mouseup",e=>end(e.clientX,e.clientY))}
 /* ---------- Anfrage abschicken ---------- */
-function openWish(done){
+/* Kontakt per Mail: wenn der Termin vor der nächsten Verleihzeit liegt (z. B. Freitag angefragt, Montag Studio) */
+const MAIL=()=>(D&&D.mail)||"verlkd@htwg-konstanz.de";
+const nextLend=()=>((D&&D.lendDays)||[])[0]||"";
+const tooSoon=w=>!!(w&&w.sdate&&nextLend()&&w.sdate<=nextLend());
+function mailHref(w){
+  const L=[];if(w.slots&&w.slots.length)L.push("– Studio "+fmtL(w.sdate)+": "+w.slots.join(", "));
+  if(w.items&&w.items.length)L.push("– Equipment ("+fmtL(w.from)+" bis "+fmtL(w.to)+"): "+w.items.join(", "));
+  const sub="Anfrage über die Website"+(w.sdate?" – Studio "+fmtL(w.sdate):"")+(w.name?" – "+w.name:"");
+  const body="Hallo Verleih-Team,\n\nich habe gerade über die Website eine Anfrage geschickt:\n"+L.join("\n")+"\n\nMein Termin liegt vor der nächsten Verleihzeit. Könnt ihr mir bitte per Mail Bescheid geben, ob das klappt?\n\nViele Grüße\n"+(w.name||"");
+  return "mailto:"+MAIL()+"?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(body)}
+function openWish(done,sent){
   const S=D&&D.studio,T=isoD(new Date());
-  if(done){md.innerHTML=`<div class="mt"><h3>Anfrage ist angekommen</h3><button data-x>Schließen</button></div><div class="mb">
-      <div class="note big"><b>Bitte komm in der Verleihzeit vorbei.</b>${esc(times.textContent)}</div>
+  if(done){const soon=tooSoon(sent);
+    md.innerHTML=`<div class="mt"><h3>Anfrage ist angekommen</h3><button data-x>Schließen</button></div><div class="mb">
+      ${soon?`<div class="note big urgent"><b>Dein Studiotermin ist vor der nächsten Verleihzeit.</b>Schick uns deshalb bitte jetzt noch eine kurze Mail an <a href="${mailHref(sent)}">${esc(MAIL())}</a>. Wir prüfen deine Anfrage und antworten dir per Mail, ob es klappt. Bitte nicht per WhatsApp an die Hiwis.</div>
+        <a class="go" href="${mailHref(sent)}">Mail an den Verleih schreiben</a>`
+      :`<div class="note big"><b>Bitte komm in der Verleihzeit vorbei.</b>${esc(times.textContent)}</div>`}
       <div>${esc(D.wishHint||"Das ist nur eine Anfrage, noch keine Reservierung. Erst in der Verleihzeit wird alles fest.")}</div>
-      <button class="go" data-x>Verstanden</button></div>`;
+      ${soon?"":`<small>Schaffst du es nicht in die Verleihzeit? Schreib an <a href="${mailHref(sent||{})}">${esc(MAIL())}</a> – bitte nicht per WhatsApp an die Hiwis.</small>`}
+      <button class="go ${soon?"sec":""}" data-x>Verstanden</button></div>`;
     ov.hidden=false;md.querySelectorAll("[data-x]").forEach(b=>b.onclick=closeOv);return}
   const items=WL.items.map(devById).filter(Boolean),slotName=k=>{const sl=S&&S.slots.find(x=>x.key===k);return sl?sl.studio+" · "+shortSlot(sl.slot)+" Uhr":k};
   md.innerHTML=`<div class="mt"><h3>Deine Anfrage</h3><button data-x>Schließen</button></div><div class="mb">
@@ -336,6 +353,7 @@ function openWish(done){
     <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Website<input id="whp" name="website" tabindex="-1" autocomplete="off"></label></div>
     <label>Wofür? (optional)<textarea id="wno" maxlength="300" placeholder="z. B. Kurzfilm für Projekt XY, Porträts draußen …">${esc(WL.note)}</textarea></label>
     <div class="note"><b>Wichtig: Das ist nur eine Anfrage, keine Reservierung.</b>Komm damit in der Verleihzeit vorbei (${esc(times.textContent)}). Erst dort schauen wir zusammen, ob alles passt – dann unterschreibst du und es ist fest.</div>
+    ${tooSoon(WL)?`<div class="note urgent"><b>Dein Studiotermin ist vor der nächsten Verleihzeit (${esc(fmtL(nextLend()))}).</b>Schick die Anfrage ab und schreib uns danach eine kurze Mail an <b class="in">${esc(MAIL())}</b>. Wir antworten dir per Mail, ob es klappt – bitte nicht per WhatsApp an die Hiwis.</div>`:""}
     <div class="err" id="werr"></div>
     <button class="go" id="wsend">Anfrage abschicken</button>
     <small>Dein Name wird nur intern beim Verleih gespeichert.</small></div>`;
@@ -351,7 +369,8 @@ function openWish(done){
     if(items.length&&WL.to<=WL.from)return err("Das Rückgabedatum muss nach der Abholung liegen.");
     if(items.length&&WL.from<T)return err("Die Abholung liegt in der Vergangenheit.");
     wsend.disabled=true;wsend.textContent="Wird gesendet …";err("");
-    google.script.run.withSuccessHandler(()=>{WL={items:[],sdate:"",skeys:[],from:"",to:"",name:WL.name,note:""};saveWL();if(tab==="studio")drawStudio();else draw();openWish(true)})
+    const sent={name:WL.name.trim(),sdate:WL.sdate,slots:WL.skeys.map(slotName),items:items.map(d=>d.n),from:WL.from,to:WL.to};
+    google.script.run.withSuccessHandler(()=>{WL={items:[],sdate:"",skeys:[],from:"",to:"",name:WL.name,note:""};saveWL();if(tab==="studio")drawStudio();else draw();openWish(true,sent)})
       .withFailureHandler(e=>{wsend.disabled=false;wsend.textContent="Anfrage abschicken";err(e.message)})
       .api("submitWish",[{name:WL.name,items:items.map(d=>d.id),from:WL.from,to:WL.to,sdate:WL.sdate,skeys:WL.skeys,note:WL.note,website:whp.value,t:Date.now()-opened}],"")};
 }
